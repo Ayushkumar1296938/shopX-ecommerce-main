@@ -18,10 +18,14 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:5173",
+  "https://shop-x-ecommerce-main-6qmg.vercel.app",
   "https://shop-x-ecommerce-chi.vercel.app",
   "https://shop-x-ecommerce-2coxc171n-pradeevermas-projects.vercel.app",
   "https://shop-x-ecommerce-9goyxiery-pradeevermas-projects.vercel.app",
-];
+  process.env.CLIENT_URL,
+]
+  .filter(Boolean)
+  .map((url) => url.replace(/\/$/, ""));
 
 app.use(
   cors({
@@ -29,7 +33,8 @@ app.use(
       // Postman ya direct browser requests ke liye
       if (!origin) return callback(null, true);
 
-      if (allowedOrigins.includes(origin)) {
+      const normalizedOrigin = origin.replace(/\/$/, "");
+      if (allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
 
