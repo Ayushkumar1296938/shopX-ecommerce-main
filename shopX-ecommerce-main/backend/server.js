@@ -34,7 +34,11 @@ app.use(
       if (!origin) return callback(null, true);
 
       const normalizedOrigin = origin.replace(/\/$/, "");
-      if (allowedOrigins.includes(normalizedOrigin)) {
+      const isVercelPreview =
+        normalizedOrigin.startsWith("https://shop-x-ecommerce-main-6qmg") &&
+        normalizedOrigin.endsWith(".vercel.app");
+
+      if (allowedOrigins.includes(normalizedOrigin) || isVercelPreview) {
         return callback(null, true);
       }
 
