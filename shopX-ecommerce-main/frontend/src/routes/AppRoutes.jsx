@@ -6,24 +6,18 @@ import Footer from "../components/Footer";
 import Home from "../pages/Home";
 import Shop from "../pages/Shop";
 import ProductDetails from "../pages/ProductDetails";
-import Cart from "../pages/Cart";
 import Wishlist from "../pages/Wishlist";
 import Login from "../pages/Login";
 import Register from "../pages/Register";
 import AdminLogin from "../pages/AdminLogin";
+import AdminDashboard from "../pages/AdminDashboard";
+import AddProduct from "../pages/AddProduct";
 import Profile from "../pages/Profile";
 import Orders from "../pages/Orders";
 import OrderDetails from "../pages/OrderDetails";
-import Checkout from "../pages/Checkout";
-import OrderSuccess from "../pages/OrderSuccess";
-import Categories from "../pages/Categories";
-import Deals from "../pages/Deals";
-import Pages from "../pages/Pages";
-import Blog from "../pages/Blog";
 import Contact from "../pages/Contact";
 import ProtectedRoute from "../components/ProtectedRoute";
 import AdminRoute from "../components/AdminRoute";
-import AddProduct from "../pages/AddProduct";
 
 class RouteErrorBoundary extends Component {
   constructor(props) {
@@ -50,11 +44,11 @@ class RouteErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="mx-auto my-10 max-w-xl rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto my-10 max-w-xl rounded-2xl border border-red-200 bg-white p-8 text-center shadow-xs">
           <p className="text-xs font-bold tracking-widest text-red-600 uppercase">
             PAGE RENDER ERROR
           </p>
-          <h2 className="mt-2 text-xl font-black text-slate-950">
+          <h2 className="mt-2 text-xl font-extrabold text-slate-900">
             Unable to display this view
           </h2>
           {this.state.errorMessage && (
@@ -66,14 +60,14 @@ class RouteErrorBoundary extends Component {
             <button
               type="button"
               onClick={this.handleReset}
-              className="rounded-full bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
+              className="rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700"
             >
               Try Again
             </button>
             <Link
               to="/"
               onClick={this.handleReset}
-              className="rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-100"
+              className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-100"
             >
               Go Home
             </Link>
@@ -87,10 +81,10 @@ class RouteErrorBoundary extends Component {
 }
 
 const Layout = () => (
-  <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-950">
+  <div className="flex min-h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-900">
     <TopBar />
     <Navbar />
-    <main className="mx-auto w-full max-w-[1700px] px-4 pb-20 pt-4 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-[1700px] flex-1 px-4 pb-16 pt-2 sm:px-6 lg:px-8">
       <RouteErrorBoundary>
         <Outlet />
       </RouteErrorBoundary>
@@ -104,16 +98,21 @@ const AppRoutes = () => (
     <Route element={<Layout />}>
       <Route index element={<Home />} />
       <Route path="shop" element={<Shop />} />
-      <Route path="categories" element={<Categories />} />
-      <Route path="deals" element={<Deals />} />
-      <Route path="pages" element={<Pages />} />
-      <Route path="blog" element={<Blog />} />
       <Route path="contact" element={<Contact />} />
       <Route path="product/:productId" element={<ProductDetails />} />
-      <Route path="cart" element={<Cart />} />
       <Route path="wishlist" element={<Wishlist />} />
-      <Route path="checkout" element={<Checkout />} />
-      <Route path="order-success" element={<OrderSuccess />} />
+
+      {/* Redirect legacy cart/checkout routes to inquiry-based shop */}
+      <Route path="cart" element={<Navigate to="/shop" replace />} />
+      <Route path="checkout" element={<Navigate to="/shop" replace />} />
+
+      {/* Auth Routes */}
+      <Route path="login" element={<Login />} />
+      <Route path="signup" element={<Register />} />
+      <Route path="register" element={<Register />} />
+      <Route path="admin/login" element={<AdminLogin />} />
+
+      {/* Protected User Routes */}
       <Route
         path="profile"
         element={
@@ -138,7 +137,24 @@ const AppRoutes = () => (
           </ProtectedRoute>
         }
       />
-      <Route path="admin/login" element={<AdminLogin />} />
+
+      {/* Protected Admin Routes */}
+      <Route
+        path="admin"
+        element={
+          <AdminRoute>
+            <AdminDashboard />
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="admin/dashboard"
+        element={
+          <AdminRoute>
+            <AdminDashboard />
+          </AdminRoute>
+        }
+      />
       <Route
         path="admin/add-product"
         element={
@@ -147,9 +163,6 @@ const AppRoutes = () => (
           </AdminRoute>
         }
       />
-      <Route path="login" element={<Login />} />
-      <Route path="signup" element={<Register />} />
-      <Route path="register" element={<Register />} />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
