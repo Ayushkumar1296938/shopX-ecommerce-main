@@ -5,6 +5,7 @@ import CartDrawer from "./components/CartDrawer";
 import ScrollToTop from "./components/ScrollToTop";
 import AppRoutes from "./routes/AppRoutes";
 
+
 function App() {
   return (
     <div className="min-h-screen overflow-x-hidden">
