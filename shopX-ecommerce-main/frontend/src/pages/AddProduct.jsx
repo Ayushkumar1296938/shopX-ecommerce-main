@@ -1,41 +1,31 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import API from "../api";
 
-const CATEGORIES = [
-  "4K Projectors",
-  "AV Receivers",
-  "Soundbars",
-  "Projectors",
-  "Floor Rising Screens",
-  "Drop Down Screens",
-  "Fixed Frame Screens",
-  "Cabinets",
-  "Bundles",
-  "Accessories",
-];
+const CATEGORIES = ["Projectors", "Projector Screens"];
 
-const VIEWSONIC_PRESET = {
-  name: "Viewsonic CPB701-4K - Home Cinema 3500 Lumens 4K Projector",
-  title: "Viewsonic CPB701-4K - Home Cinema 3500 Lumens 4K Projector",
-  brand: "ViewSonic",
-  category: "4K Projectors",
-  price: "128500",
-  oldPrice: "199000",
-  countInStock: "2",
-  variant: "4K UHD / 3500 Lumens",
-  badge: "Deal with GST Savings",
-  savingsText: "Rs. 70,500.00 off",
+const GARVIKS_PRESET = {
+  name: "GARVIKS Full HD Home & Office Projector + 100-Inch Screen Kit",
+  title: "GARVIKS Full HD Home & Office Projector + 100-Inch Screen Kit",
+  brand: "GARVIKS",
+  category: "Projectors",
+  price: "14999",
+  oldPrice: "19999",
+  countInStock: "10",
+  variant: "Full HD / 4500 Lumens",
   image:
     "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=800&q=80",
   description:
-    "3,500 ANSI lumens 4K UHD home cinema projector with HDR/HLG support, up to 240Hz refresh rate, 4.2ms low input lag, horizontal/vertical/4-corner keystone correction, and warping adjustment.",
+    "High-brightness Garviks projector built for home entertainment, offices, and classrooms with crisp contrast, HDMI/USB connectivity, and keystone adjustment.",
+  badge: "Popular Choice",
+  savingsText: "Save ₹5,000",
   specKey1: "brightness",
-  specVal1: "3500 ANSI Lumens",
+  specVal1: "4500 Lumens",
   specKey2: "resolution",
-  specVal2: "4K UHD (3840x2160)",
-  specKey3: "refreshAndLag",
-  specVal3: "Up to 240Hz / 4.2ms",
+  specVal2: "Full HD 1080p Support",
+  specKey3: "connectivity",
+  specVal3: "HDMI, USB, AV, Screen Mirror",
 };
 
 const AddProduct = () => {
@@ -44,21 +34,21 @@ const AddProduct = () => {
   const [formData, setFormData] = useState({
     name: "",
     title: "",
-    brand: "",
-    category: "4K Projectors",
+    brand: "GARVIKS",
+    category: "Projectors",
     price: "",
     oldPrice: "",
-    countInStock: "5",
+    countInStock: "10",
     variant: "Standard",
     image: "",
     description: "",
-    badge: "Deal with GST Savings",
+    badge: "",
     savingsText: "",
-    specKey1: "",
+    specKey1: "screenSizeOrResolution",
     specVal1: "",
-    specKey2: "",
+    specKey2: "brightnessOrGain",
     specVal2: "",
-    specKey3: "",
+    specKey3: "aspectOrMount",
     specVal3: "",
   });
 
@@ -72,10 +62,10 @@ const AddProduct = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const applyViewSonicPreset = () => {
+  const applyGarviksPreset = () => {
     setErrorMsg("");
     setSuccessMsg("");
-    setFormData(VIEWSONIC_PRESET);
+    setFormData(GARVIKS_PRESET);
   };
 
   const handleImageUpload = async (e) => {
@@ -145,13 +135,13 @@ const AddProduct = () => {
       const computedSavings =
         formData.savingsText.trim() ||
         (numericOldPrice && numericOldPrice > numericPrice
-          ? `Rs. ${(numericOldPrice - numericPrice).toLocaleString("en-IN")}.00 off`
+          ? `Save ₹${(numericOldPrice - numericPrice).toLocaleString("en-IN")}`
           : "");
 
       const payload = {
         name: formData.name.trim(),
         title: formData.title.trim() || formData.name.trim(),
-        brand: formData.brand.trim() || "AV Shack",
+        brand: formData.brand.trim() || "GARVIKS",
         category: formData.category,
         price: numericPrice,
         oldPrice: numericOldPrice,
@@ -165,12 +155,11 @@ const AddProduct = () => {
         specs,
       };
 
-      const { data } = await API.post("/products", payload);
-      setSuccessMsg("Product created successfully!");
+      await API.post("/products", payload);
+      setSuccessMsg("Product published successfully!");
 
-      const createdId = data?._id || data?.id || data?.product?._id;
       setTimeout(() => {
-        navigate(createdId ? `/product/${createdId}` : "/shop");
+        navigate("/admin");
       }, 700);
     } catch (error) {
       setErrorMsg(
@@ -185,27 +174,37 @@ const AddProduct = () => {
   };
 
   return (
-    <section className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
+    <section className="mx-auto my-8 max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-9">
+      <div className="mb-4">
+        <Link
+          to="/admin"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:underline"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Admin Dashboard</span>
+        </Link>
+      </div>
+
       <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-extrabold tracking-[0.2em] text-amber-600 uppercase">
-            ADMIN CONTROLS
+          <p className="text-xs font-bold tracking-[0.2em] text-blue-600 uppercase">
+            GARVIKS ADMIN CONTROLS
           </p>
-          <h1 className="mt-1 text-2xl font-black text-slate-950 sm:text-3xl">
+          <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Add New Product
           </h1>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Only admin accounts can publish new home cinema equipment to the
-            store.
+          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+            Publish projectors or projection screens directly to the Garviks
+            catalog.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={applyViewSonicPreset}
-          className="self-start rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100 sm:self-auto"
+          onClick={applyGarviksPreset}
+          className="self-start rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 sm:self-auto"
         >
-          Fill ViewSonic CPB701-4K
+          Fill Garviks Sample
         </button>
       </div>
 
@@ -220,8 +219,8 @@ const AddProduct = () => {
               name="name"
               value={formData.name}
               onChange={handleChange}
-              placeholder="e.g. Viewsonic CPB701-4K - Home Cinema 3500 Lumens 4K Projector"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="e.g. GARVIKS 100-Inch Matte White Projection Screen"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
               required
             />
           </div>
@@ -235,8 +234,8 @@ const AddProduct = () => {
               name="brand"
               value={formData.brand}
               onChange={handleChange}
-              placeholder="e.g. ViewSonic, BenQ, Epson, Denon"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="GARVIKS"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
         </div>
@@ -250,7 +249,7 @@ const AddProduct = () => {
               name="category"
               value={formData.category}
               onChange={handleChange}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -262,15 +261,15 @@ const AddProduct = () => {
 
           <div>
             <label className="block text-xs font-bold text-slate-700">
-              Default Variant / Spec Summary
+              Size / Variant Summary
             </label>
             <input
               type="text"
               name="variant"
               value={formData.variant}
               onChange={handleChange}
-              placeholder="e.g. 4K UHD / 3500 Lumens"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="e.g. 100 inch (16:9) or Full HD"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
         </div>
@@ -286,8 +285,8 @@ const AddProduct = () => {
               min="1"
               value={formData.price}
               onChange={handleChange}
-              placeholder="128500"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="14999"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
               required
             />
           </div>
@@ -302,8 +301,8 @@ const AddProduct = () => {
               min="0"
               value={formData.oldPrice}
               onChange={handleChange}
-              placeholder="199000"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="19999"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
 
@@ -317,8 +316,8 @@ const AddProduct = () => {
               min="0"
               value={formData.countInStock}
               onChange={handleChange}
-              placeholder="2"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="10"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
               required
             />
           </div>
@@ -334,8 +333,8 @@ const AddProduct = () => {
               name="badge"
               value={formData.badge}
               onChange={handleChange}
-              placeholder="Deal with GST Savings"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="Popular Choice"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
 
@@ -348,15 +347,15 @@ const AddProduct = () => {
               name="savingsText"
               value={formData.savingsText}
               onChange={handleChange}
-              placeholder="Rs. 70,500.00 off"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              placeholder="Save ₹5,000"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
           </div>
         </div>
 
         {/* Technical Specs */}
-        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-          <p className="text-xs font-bold text-slate-700">
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="text-xs font-bold text-slate-800">
             Technical Specifications (Shown on Product Details)
           </p>
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -365,48 +364,48 @@ const AddProduct = () => {
               name="specKey1"
               value={formData.specKey1}
               onChange={handleChange}
-              placeholder="Spec 1 Name (e.g. brightness)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 1 Name (e.g. screenSize)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
             <input
               type="text"
               name="specVal1"
               value={formData.specVal1}
               onChange={handleChange}
-              placeholder="Spec 1 Value (e.g. 3500 ANSI Lumens)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 1 Value (e.g. 100 Inch / Full HD)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
             <input
               type="text"
               name="specKey2"
               value={formData.specKey2}
               onChange={handleChange}
-              placeholder="Spec 2 Name (e.g. resolution)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 2 Name (e.g. brightness)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
             <input
               type="text"
               name="specVal2"
               value={formData.specVal2}
               onChange={handleChange}
-              placeholder="Spec 2 Value (e.g. 4K UHD 3840x2160)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 2 Value (e.g. 4500 Lumens)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
             <input
               type="text"
               name="specKey3"
               value={formData.specKey3}
               onChange={handleChange}
-              placeholder="Spec 3 Name (e.g. refreshAndLag)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 3 Name (e.g. mountType)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
             <input
               type="text"
               name="specVal3"
               value={formData.specVal3}
               onChange={handleChange}
-              placeholder="Spec 3 Value (e.g. Up to 240Hz / 4.2ms)"
-              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs outline-none focus:border-slate-950"
+              placeholder="Spec 3 Value (e.g. Wall / Tripod / HDMI)"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-500"
             />
           </div>
         </div>
@@ -422,9 +421,9 @@ const AddProduct = () => {
               value={formData.image}
               onChange={handleChange}
               placeholder="https://... or /uploads/..."
-              className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+              className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
             />
-            <label className="cursor-pointer rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-center text-xs font-bold text-slate-800 transition hover:bg-slate-200">
+            <label className="cursor-pointer rounded-lg border border-slate-300 bg-slate-100 px-4 py-2.5 text-center text-xs font-bold text-slate-800 transition hover:bg-slate-200">
               {uploading ? "Uploading..." : "Upload File"}
               <input
                 type="file"
@@ -446,19 +445,19 @@ const AddProduct = () => {
             rows={4}
             value={formData.description}
             onChange={handleChange}
-            placeholder="Enter technical specs, brightness, throw ratio, or receiver details..."
-            className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-slate-950 focus:bg-white"
+            placeholder="Enter projector brightness/resolution or projection screen size, fabric gain, and mount details..."
+            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white"
           />
         </div>
 
         {errorMsg && (
-          <p className="rounded-xl bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
             {errorMsg}
           </p>
         )}
 
         {successMsg && (
-          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
             {successMsg}
           </p>
         )}
@@ -466,7 +465,7 @@ const AddProduct = () => {
         <button
           type="submit"
           disabled={submitting || uploading}
-          className="w-full rounded-xl bg-slate-950 px-6 py-3.5 text-sm font-extrabold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-lg bg-blue-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? "Saving Product..." : "Publish Product"}
         </button>
