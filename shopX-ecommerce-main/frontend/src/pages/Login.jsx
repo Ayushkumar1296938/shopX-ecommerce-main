@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { User, Lock, Mail, Shield } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import API from "../api";
+
+const isAdminAccount = (account) => {
+  if (!account || typeof account !== "object") return false;
+  return Boolean(
+    account.isAdmin ||
+      account.role === "admin" ||
+      account.user?.isAdmin ||
+      account.user?.role === "admin",
+  );
+};
 
 const Login = () => {
   const navigate = useNavigate();
@@ -19,29 +30,32 @@ const Login = () => {
 
     try {
       const cleanEmail = email.trim();
+      let resolvedUser = null;
 
-      // If AuthContext.login expects (email, password) and handles API.post internally:
       if (typeof auth.login === "function") {
-        await auth.login(cleanEmail, password);
-        navigate("/");
-        return;
+        const loginResult = await auth.login(cleanEmail, password);
+        resolvedUser =
+          loginResult?.user ||
+          loginResult ||
+          auth.user ||
+          JSON.parse(localStorage.getItem("user") || "null");
+      } else {
+        const response = await API.post("/auth/login", {
+          email: cleanEmail,
+          password,
+        });
+
+        const payload = response.data?.data || response.data || {};
+        const token = payload.token || response.data?.token;
+        const userData = payload.user || payload;
+
+        if (token) localStorage.setItem("token", token);
+        if (userData) localStorage.setItem("user", JSON.stringify(userData));
+        if (typeof auth.setUser === "function") auth.setUser(userData);
+        resolvedUser = userData;
       }
 
-      // Fallback if AuthContext does not expose login(email, password)
-      const response = await API.post("/auth/login", {
-        email: cleanEmail,
-        password,
-      });
-
-      const payload = response.data?.data || response.data || {};
-      const token = payload.token || response.data?.token;
-      const userData = payload.user || payload;
-
-      if (token) localStorage.setItem("token", token);
-      if (userData) localStorage.setItem("user", JSON.stringify(userData));
-      if (typeof auth.setUser === "function") auth.setUser(userData);
-
-      navigate("/");
+      navigate(isAdminAccount(resolvedUser) ? "/admin" : "/shop");
     } catch (error) {
       const serverMessage =
         error.response?.data?.message ||
@@ -55,48 +69,63 @@ const Login = () => {
   };
 
   return (
-    <section className="mx-auto max-w-2xl rounded-[2.5rem] bg-white p-8 shadow-soft sm:p-10">
-      <div className="space-y-3 text-center">
-        <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
-          Welcome back
+    <section className="mx-auto my-10 max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+      <div className="space-y-2 text-center">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+          <User className="h-5 w-5" />
+        </div>
+
+        <p className="text-xs font-bold tracking-[0.2em] text-blue-600 uppercase">
+          GARVIKS Account
         </p>
 
-        <h1 className="text-4xl font-black text-slate-950">
-          Login to your account
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          User Login
         </h1>
 
-        <p className="mx-auto max-w-xl text-sm text-slate-500">
-          Access your orders, wishlist, and saved carts with a secure login.
+        <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+          Sign in to browse projectors and projection screens, manage saved
+          items, and track your inquiries.
         </p>
       </div>
 
-      <form onSubmit={handleLogin} className="mt-10 space-y-6">
-        <label className="block text-sm font-semibold text-slate-700">
-          Email address
-          <input
-            type="email"
-            placeholder="Enter your email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-3 w-full rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-900 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
-            required
-          />
-        </label>
+      <form onSubmit={handleLogin} className="mt-7 space-y-5">
+        <div>
+          <label className="block text-xs font-bold text-slate-700">
+            Email Address
+          </label>
+          <div className="relative mt-1.5">
+            <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="email"
+              placeholder="Enter your email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pr-4 pl-10 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
+              required
+            />
+          </div>
+        </div>
 
-        <label className="block text-sm font-semibold text-slate-700">
-          Password
-          <input
-            type="password"
-            placeholder="Enter your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-3 w-full rounded-[1.5rem] border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-900 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
-            required
-          />
-        </label>
+        <div>
+          <label className="block text-xs font-bold text-slate-700">
+            Password
+          </label>
+          <div className="relative mt-1.5">
+            <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pr-4 pl-10 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
+              required
+            />
+          </div>
+        </div>
 
         {errorMsg && (
-          <p className="rounded-2xl bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
             {errorMsg}
           </p>
         )}
@@ -104,21 +133,31 @@ const Login = () => {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-[1.75rem] bg-slate-950 px-6 py-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-lg bg-blue-600 px-6 py-3 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
         >
           {loading ? "Signing in..." : "Sign In"}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
-        Don’t have an account?{" "}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+        <span>
+          New here?{" "}
+          <Link
+            to="/register"
+            className="font-bold text-blue-600 hover:underline"
+          >
+            Create Account
+          </Link>
+        </span>
+
         <Link
-          to="/register"
-          className="font-semibold text-orange-600 hover:text-orange-500"
+          to="/admin/login"
+          className="inline-flex items-center gap-1 font-bold text-slate-700 hover:text-blue-600"
         >
-          Create one
+          <Shield className="h-3.5 w-3.5 text-blue-600" />
+          <span>Admin Login</span>
         </Link>
-      </p>
+      </div>
     </section>
   );
 };
