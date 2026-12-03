@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Heart,
-  ShoppingCart,
   Star,
-  CheckCircle2,
+  ClipboardCheck,
   X,
+  Tag,
+  Phone,
+  Mail,
+  MapPin,
 } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import { getImageSrc } from "../utils/imageMap";
@@ -16,6 +19,37 @@ import API from "../api";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=800&q=80";
+
+const GARVIKS_CONTACT = {
+  brand: "GARVIKS",
+  person: "Rahul Gupta",
+  email: "garviks@gmail.com",
+  phone: "89296 83949",
+  address: "Bholanath Nagar, Shahdara, Delhi",
+};
+
+const createInquiryId = () => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `INQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  }
+  return `INQ-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+};
+
+const persistInquiryLocally = (inquiryDoc) => {
+  try {
+    localStorage.setItem("lastOrder", JSON.stringify(inquiryDoc));
+    const existingRaw = localStorage.getItem("orders");
+    const existing = existingRaw ? JSON.parse(existingRaw) : [];
+    const safeList = Array.isArray(existing) ? existing : [];
+    const docId = String(inquiryDoc._id || inquiryDoc.id || "");
+    const filtered = safeList.filter(
+      (item) => String(item?._id || item?.id || "") !== docId,
+    );
+    localStorage.setItem("orders", JSON.stringify([inquiryDoc, ...filtered]));
+  } catch {
+    // Ignore storage errors
+  }
+};
 
 const matchesProductId = (item, targetId) => {
   if (!item || typeof item !== "object") return false;
@@ -43,7 +77,11 @@ const findInLocalSources = (productId, cartItems = []) => {
     } else if (Array.isArray(candidate)) {
       const found = candidate.find((item) => matchesProductId(item, targetId));
       if (found) return found;
-    } else if (candidate && typeof candidate === "object" && candidate[targetId]) {
+    } else if (
+      candidate &&
+      typeof candidate === "object" &&
+      candidate[targetId]
+    ) {
       return candidate[targetId];
     }
   }
@@ -63,27 +101,60 @@ const findInLocalSources = (productId, cartItems = []) => {
   return null;
 };
 
+const readStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+};
+
 const ProductDetails = () => {
   const { productId } = useParams();
   const navigate = useNavigate();
   const {
-    addToCart,
     cartItems = [],
     toggleWishlist,
     wishlist = [],
-    setCartOpen,
-  } = useCart();
+  } = useCart() || {};
 
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [quantity, setQuantity] = useState(1);
-  const [justAdded, setJustAdded] = useState(false);
+
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [orderSubmitted, setOrderSubmitted] = useState(false);
+  const [orderError, setOrderError] = useState("");
+  const [couponStatus, setCouponStatus] = useState(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+
+  const [orderForm, setOrderForm] = useState({
+    customerName: "",
+    mobileNumber: "",
+    email: "",
+    deliveryAddress: "",
+    selectedProduct: "",
+    quantity: 1,
+    couponCode: "",
+    additionalRequirements: "",
+  });
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setQuantity(1);
-    setJustAdded(false);
+    let active = true;
+
+    queueMicrotask(() => {
+      if (!active) return;
+      setOrderOpen(false);
+      setOrderSubmitted(false);
+      setOrderError("");
+      setCouponStatus(null);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [productId]);
 
   useEffect(() => {
@@ -121,7 +192,6 @@ const ProductDetails = () => {
           }
         } else if (active) {
           setError(err.response?.data?.message || "Failed to load product");
-          console.error("Error fetching product:", err);
         }
       } finally {
         if (active) setLoading(false);
@@ -139,34 +209,47 @@ const ProductDetails = () => {
 
   if (loading) {
     return (
-      <div className="rounded-[2rem] bg-white p-8 text-center shadow-soft">
-        <p className="text-lg font-semibold text-slate-950">
-          Loading product...
-        </p>
+      <div className="mx-auto max-w-[1300px] px-4 py-12">
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-2xs">
+          <p className="text-base font-bold text-slate-900">
+            Loading product details...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (error || !product) {
     return (
-      <div className="rounded-[2rem] bg-white p-8 shadow-soft">
-        <p className="text-lg font-semibold text-red-600">
-          {error || "Product not found."}
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate("/shop")}
-          className="mt-6 inline-flex rounded-full bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-        >
-          Back to shop
-        </button>
+      <div className="mx-auto max-w-[1300px] px-4 py-12">
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-2xs">
+          <p className="text-base font-bold text-red-600">
+            {error || "Product not found."}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/shop")}
+            className="mt-5 inline-flex rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700"
+          >
+            Back to Products
+          </button>
+        </div>
       </div>
     );
   }
 
   const resolvedId = product._id || product.id || productId;
+  const title = product.name || product.title || "Garviks Product";
+  const unitPrice = Number(product.price || 0);
   const stockCount = Number(product.countInStock ?? product.stock ?? 10);
-  const inWishlist = wishlist.includes(resolvedId);
+  const inWishlist =
+    Array.isArray(wishlist) &&
+    wishlist.some((w) =>
+      typeof w === "object"
+        ? (w._id || w.id) === resolvedId
+        : w === resolvedId,
+    );
+
   const rawImage =
     product.image || product.images?.[0]?.url || product.images?.[0] || "";
   const resolvedImage =
@@ -175,191 +258,251 @@ const ProductDetails = () => {
     product.fallbackImage ||
     FALLBACK_IMAGE;
 
-  const handleAddToCartWithDetails = () => {
-    const fullProductPayload = {
-      ...product,
-      id: resolvedId,
-      _id: product._id || resolvedId,
-      name: product.name || product.title || "Product",
-      price: Number(product.price || 0),
-      image: rawImage || product.fallbackImage || FALLBACK_IMAGE,
-      description: product.description || "",
-      category: product.category || "Uncategorized",
-      countInStock: stockCount,
+  const openOrderForm = () => {
+    const user = readStoredUser();
+    setOrderSubmitted(false);
+    setOrderError("");
+    setCouponStatus(null);
+    setOrderForm({
+      customerName: user?.name || user?.customerName || "",
+      mobileNumber: user?.mobileNumber || user?.phone || "",
+      email: user?.email || "",
+      deliveryAddress: user?.address || "",
+      selectedProduct: title,
+      quantity: 1,
+      couponCode: "",
+      additionalRequirements: "",
+    });
+    setOrderOpen(true);
+  };
+
+  const handleApplyCoupon = async () => {
+    const code = orderForm.couponCode.trim().toUpperCase();
+    if (!code) {
+      setCouponStatus({
+        valid: false,
+        message: "Enter a coupon code first.",
+      });
+      return;
+    }
+
+    setApplyingCoupon(true);
+    try {
+      const { data } = await API.post("/coupons/validate", {
+        code,
+        subtotal: unitPrice * (Number(orderForm.quantity) || 1),
+      });
+      setCouponStatus({
+        valid: true,
+        message:
+          data?.message ||
+          `Coupon ${code} applied${
+            data?.discountPercent ? ` (${data.discountPercent}% off)` : ""
+          }.`,
+      });
+    } catch (err) {
+      setCouponStatus({
+        valid: false,
+        message:
+          err.response?.data?.message ||
+          `Coupon "${code}" will be verified by our executive during order confirmation.`,
+      });
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
+  const handleOrderSubmit = async (e) => {
+    e.preventDefault();
+    setSubmittingOrder(true);
+    setOrderError("");
+
+    const user = readStoredUser();
+    const qty = Math.max(1, Number(orderForm.quantity) || 1);
+    const productLabel = orderForm.selectedProduct.trim() || title;
+    const totalAmount = unitPrice * qty;
+    const orderedAt = new Date().toISOString();
+
+    const normalizedItem = {
+      productId: resolvedId,
+      name: productLabel,
+      category: product.category || "Projectors & Screens",
+      variant: product.variant || "Standard",
+      image: product.image || "",
+      quantity: qty,
+      qty,
+      unitPrice,
+      price: unitPrice,
     };
 
-    addToCart(fullProductPayload, quantity, { openDrawer: true });
-    setJustAdded(true);
+    const payload = {
+      user: user?._id || user?.id || undefined,
+      customerName: orderForm.customerName.trim(),
+      mobileNumber: orderForm.mobileNumber.trim(),
+      email: orderForm.email.trim(),
+      deliveryAddress: orderForm.deliveryAddress.trim(),
+      selectedProduct: productLabel,
+      productId: resolvedId,
+      category: product.category || "Projectors & Screens",
+      variant: product.variant || "Standard",
+      quantity: qty,
+      totalQuantity: qty,
+      unitPrice,
+      itemsPrice: totalAmount,
+      shippingPrice: 0,
+      totalAmount,
+      finalAmount: totalAmount,
+      totalPrice: totalAmount,
+      items: [normalizedItem],
+      orderItems: [normalizedItem],
+      couponCode: orderForm.couponCode.trim().toUpperCase(),
+      additionalRequirements: orderForm.additionalRequirements.trim(),
+      paymentMethod: "Inquiry / Executive Follow-up",
+      status: "new",
+      orderedAt,
+    };
+
+    try {
+      const { data } = await API.post("/orders", payload);
+      const doc = data?.order || data || payload;
+      const docId = doc?._id || doc?.id || createInquiryId();
+      persistInquiryLocally({
+        ...payload,
+        ...(typeof doc === "object" ? doc : {}),
+        _id: docId,
+        id: docId,
+        orderedAt: doc?.orderedAt || doc?.createdAt || orderedAt,
+        createdAt: doc?.createdAt || orderedAt,
+      });
+      setOrderSubmitted(true);
+    } catch (err) {
+      setOrderError(
+        err.response?.data?.message ||
+          "Failed to submit order inquiry. Please try again.",
+      );
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
 
   return (
-    <div className="space-y-6">
-      {justAdded && (
-        <div className="flex flex-col justify-between gap-4 rounded-[2rem] border border-emerald-200 bg-emerald-50/90 p-5 shadow-soft sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <div>
-              <p className="text-sm font-bold text-emerald-950">
-                Added {quantity} × {product.name} to cart
-              </p>
-              <p className="mt-0.5 text-xs text-emerald-800">
-                Category: {product.category || "Uncategorized"} • Price: ₹
-                {Number(product.price || 0).toLocaleString("en-IN")} •{" "}
-                {stockCount > 0 ? `${stockCount} in stock` : "Check availability"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setCartOpen?.(true)}
-              className="rounded-full bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
-            >
-              Open Cart Drawer
-            </button>
-            <Link
-              to="/cart"
-              className="rounded-full border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100"
-            >
-              Go to Cart
-            </Link>
-            <button
-              type="button"
-              onClick={() => setJustAdded(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-emerald-700 transition hover:bg-emerald-100"
-              aria-label="Dismiss added notice"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="rounded-[2rem] bg-white p-6 shadow-soft sm:p-8">
+    <div className="mx-auto max-w-[1300px] space-y-6 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
+        {/* MAIN PRODUCT DETAILS */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-slate-950"
+            className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 transition hover:text-blue-600"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to shop
+            <span>Back</span>
           </button>
 
-          <div className="mt-8 grid gap-6 lg:grid-cols-[0.75fr_1fr]">
-            <div className="rounded-[2rem] bg-slate-100 p-6">
+          <div className="mt-6 grid gap-6 md:grid-cols-[0.85fr_1fr]">
+            <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-6">
               <img
                 src={resolvedImage}
-                alt={product.name}
+                alt={title}
                 onError={(e) => {
                   e.currentTarget.onerror = null;
                   e.currentTarget.src = product.fallbackImage || FALLBACK_IMAGE;
                 }}
-                className="h-full w-full rounded-[2rem] object-cover"
+                className="max-h-72 w-full rounded-lg object-contain"
               />
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div>
-                <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
-                  {product.category || "Uncategorized"}
+                <p className="text-xs font-bold tracking-[0.2em] text-blue-600 uppercase">
+                  {product.category || "Projectors"}
                 </p>
-                <h2 className="mt-4 text-4xl font-black text-slate-950">
-                  {product.name}
-                </h2>
-                <div className="mt-4 flex items-center gap-3 text-sm text-slate-500">
-                  <Star className="h-4 w-4 text-orange-500" />
-                  <span className="font-semibold text-slate-900">
-                    {product.rating || 0}
+                <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                  {title}
+                </h1>
+                <div className="mt-3 flex items-center gap-2 text-xs text-slate-600">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  <span className="font-bold text-slate-900">
+                    {product.rating || "4.9"}
                   </span>
                   <span>
-                    ({product.numReviews ?? product.reviews ?? 0} reviews)
+                    ({product.numReviews ?? product.reviews ?? 24} reviews)
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-[2rem] border border-slate-200 bg-slate-50 p-5">
-                <div className="flex items-center justify-between gap-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-baseline justify-between gap-4">
                   <div>
-                    <p className="text-sm text-slate-500">Price</p>
-                    <p className="mt-1 text-3xl font-bold text-slate-950">
-                      ₹{Number(product.price || 0).toLocaleString("en-IN")}
+                    <p className="text-xs font-semibold text-slate-500">
+                      Price
+                    </p>
+                    <p className="mt-0.5 text-2xl font-black text-slate-900">
+                      ₹{unitPrice.toLocaleString("en-IN")}
                     </p>
                   </div>
-                  {product.oldPrice && (
-                    <p className="text-sm text-slate-400 line-through">
-                      ₹{Number(product.oldPrice || 0).toLocaleString("en-IN")}
+                  {product.oldPrice && Number(product.oldPrice) > unitPrice && (
+                    <p className="text-xs text-slate-400 line-through">
+                      ₹{Number(product.oldPrice).toLocaleString("en-IN")}
                     </p>
                   )}
                 </div>
               </div>
 
-              <p className="text-sm leading-7 text-slate-600">
+              <p className="text-xs leading-6 text-slate-600 sm:text-sm">
                 {product.description ||
-                  "Crafted for the modern shopper, this premium product combines beautiful design with exceptional performance."}
+                  "Quality projection equipment from Garviks designed for reliable performance, sharp visuals, and easy setup."}
               </p>
 
-              {stockCount > 0 ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Quantity
-                    </span>
-                    <div className="inline-flex items-center rounded-full border border-slate-200 bg-white">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuantity((prev) => Math.max(1, prev - 1))
-                        }
-                        disabled={quantity <= 1}
-                        className="h-9 w-9 text-sm font-bold text-slate-700 disabled:opacity-40"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-[2rem] text-center text-sm font-bold text-slate-950">
-                        {quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuantity((prev) => Math.min(stockCount, prev + 1))
-                        }
-                        disabled={quantity >= stockCount}
-                        className="h-9 w-9 text-sm font-bold text-slate-700 disabled:opacity-40"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
+              {product.specs && typeof product.specs === "object" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                  <p className="mb-2 font-bold text-slate-900">
+                    Specifications
+                  </p>
+                  <dl className="space-y-1.5">
+                    {Object.entries(product.specs).map(([key, val]) => (
+                      <div key={key} className="flex justify-between gap-3">
+                        <dt className="font-medium capitalize text-slate-500">
+                          {key}
+                        </dt>
+                        <dd className="font-semibold text-slate-900">
+                          {String(val)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
 
-                  <div className="flex flex-col gap-4 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={handleAddToCartWithDetails}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-slate-950 px-6 py-4 text-sm font-semibold text-white transition hover:bg-slate-800"
-                    >
-                      <ShoppingCart className="h-5 w-5" />
-                      Add to cart
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist?.(resolvedId)}
-                      className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full border px-6 py-4 text-sm font-semibold transition ${
-                        inWishlist
-                          ? "border-orange-500 bg-orange-50 text-orange-700"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                      }`}
-                    >
-                      <Heart className="h-5 w-5" />
-                      {inWishlist ? "In Wishlist" : "Add to wishlist"}
-                    </button>
-                  </div>
+              {stockCount > 0 ? (
+                <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={openOrderForm}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-xs font-bold text-white transition hover:bg-blue-700 sm:text-sm"
+                  >
+                    <ClipboardCheck className="h-4 w-4" />
+                    <span>Order Now</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleWishlist?.(resolvedId)}
+                    className={`inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-xs font-bold transition sm:text-sm ${
+                      inWishlist
+                        ? "border-rose-300 bg-rose-50 text-rose-700"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <Heart
+                      className={`h-4 w-4 ${inWishlist ? "fill-current" : ""}`}
+                    />
+                    <span>{inWishlist ? "Saved" : "Save"}</span>
+                  </button>
                 </div>
               ) : (
-                <div className="rounded-[1.5rem] border border-red-200 bg-red-50 p-4">
-                  <p className="text-sm font-semibold text-red-700">
-                    Out of Stock
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                  <p className="text-xs font-bold text-red-700">
+                    Currently Out of Stock
                   </p>
                 </div>
               )}
@@ -367,59 +510,306 @@ const ProductDetails = () => {
           </div>
         </div>
 
+        {/* SIDEBAR: PRODUCT SUMMARY & GARVIKS CONTACT */}
         <aside className="space-y-6">
-          <div className="rounded-[2rem] bg-white p-6 shadow-soft">
-            <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
-              Full Product Details
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+            <p className="text-xs font-bold tracking-[0.2em] text-blue-600 uppercase">
+              Product Information
             </p>
-            <dl className="mt-5 space-y-3 text-sm text-slate-600">
-              <div className="flex justify-between gap-2">
-                <dt className="font-medium text-slate-500">Product ID</dt>
-                <dd className="truncate font-mono text-xs text-slate-900">
-                  {resolvedId}
-                </dd>
-              </div>
+            <dl className="mt-4 space-y-2.5 text-xs text-slate-700">
               <div className="flex justify-between gap-2">
                 <dt className="font-medium text-slate-500">Category</dt>
-                <dd className="font-semibold text-slate-900">
-                  {product.category || "Uncategorized"}
+                <dd className="font-bold text-slate-900">
+                  {product.category || "Projectors"}
                 </dd>
               </div>
               {product.brand && (
                 <div className="flex justify-between gap-2">
                   <dt className="font-medium text-slate-500">Brand</dt>
-                  <dd className="font-semibold text-slate-900">
-                    {product.brand}
-                  </dd>
+                  <dd className="font-bold text-slate-900">{product.brand}</dd>
                 </div>
               )}
               <div className="flex justify-between gap-2">
                 <dt className="font-medium text-slate-500">Availability</dt>
-                <dd className="font-semibold text-slate-900">
+                <dd className="font-bold text-slate-900">
                   {stockCount > 0 ? `${stockCount} in stock` : "Out of Stock"}
                 </dd>
               </div>
             </dl>
 
-            <ul className="mt-6 space-y-3 border-t border-slate-100 pt-5 text-sm text-slate-600">
-              <li>✓ Premium trusted brand quality</li>
-              <li>✓ Fast shipping across the country</li>
-              <li>✓ Easy returns within 30 days</li>
-              <li>✓ Secure payment processing</li>
+            <ul className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+              <li>• Direct order inquiry — no online payment required</li>
+              <li>• Coupon codes supported during order submission</li>
+              <li>• Assistance for size &amp; model selection</li>
             </ul>
           </div>
 
-          <div className="rounded-[2rem] bg-white p-6 shadow-soft">
-            <p className="text-sm uppercase tracking-[0.3em] text-orange-600">
-              Need help?
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 shadow-2xs">
+            <p className="text-xs font-bold tracking-[0.2em] text-blue-600 uppercase">
+              {GARVIKS_CONTACT.brand} Support
             </p>
-            <p className="mt-4 text-sm leading-7 text-slate-600">
-              Contact our support team for additional questions or personalized
-              assistance. We're here to help!
+            <p className="mt-2 text-xs font-bold text-slate-900">
+              Contact Person: {GARVIKS_CONTACT.person}
             </p>
+
+            <div className="mt-3 space-y-2 text-xs text-slate-700">
+              <p className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5 text-blue-600" />
+                <a
+                  href={`mailto:${GARVIKS_CONTACT.email}`}
+                  className="hover:underline"
+                >
+                  {GARVIKS_CONTACT.email}
+                </a>
+              </p>
+              <p className="flex items-center gap-2">
+                <Phone className="h-3.5 w-3.5 text-blue-600" />
+                <a
+                  href={`tel:${GARVIKS_CONTACT.phone.replace(/\s+/g, "")}`}
+                  className="font-semibold hover:underline"
+                >
+                  {GARVIKS_CONTACT.phone}
+                </a>
+              </p>
+              <p className="flex items-start gap-2">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                <span>{GARVIKS_CONTACT.address}</span>
+              </p>
+            </div>
           </div>
         </aside>
       </div>
+
+      {/* ORDER PLACEMENT MODAL (WITH COUPON CODE & NO PAYMENT GATEWAY) */}
+      {orderOpen && (
+        <div
+          onClick={() => setOrderOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold tracking-wider text-blue-600 uppercase">
+                  {GARVIKS_CONTACT.brand} Order Form
+                </p>
+                <h2 className="mt-1 text-lg font-extrabold text-slate-900">
+                  Place Order
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOrderOpen(false)}
+                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {orderSubmitted ? (
+              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+                <p className="text-sm font-bold text-emerald-900">
+                  Thank you for your order! Our executive will get back to you
+                  soon.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setOrderOpen(false)}
+                  className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleOrderSubmit} className="mt-4 space-y-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Customer Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orderForm.customerName}
+                    onChange={(e) =>
+                      setOrderForm({
+                        ...orderForm,
+                        customerName: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                    placeholder="Enter customer name"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Mobile Number *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={orderForm.mobileNumber}
+                      onChange={(e) =>
+                        setOrderForm({
+                          ...orderForm,
+                          mobileNumber: e.target.value,
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                      placeholder="10-digit mobile number"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={orderForm.email}
+                      onChange={(e) =>
+                        setOrderForm({ ...orderForm, email: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                      placeholder="you@example.com"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Selected Product *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orderForm.selectedProduct}
+                    onChange={(e) =>
+                      setOrderForm({
+                        ...orderForm,
+                        selectedProduct: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Quantity *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={stockCount > 0 ? stockCount : undefined}
+                      required
+                      value={orderForm.quantity}
+                      onChange={(e) =>
+                        setOrderForm({ ...orderForm, quantity: e.target.value })
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      Coupon Code
+                    </label>
+                    <div className="mt-1 flex gap-1.5">
+                      <input
+                        type="text"
+                        value={orderForm.couponCode}
+                        onChange={(e) =>
+                          setOrderForm({
+                            ...orderForm,
+                            couponCode: e.target.value.toUpperCase(),
+                          })
+                        }
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 uppercase"
+                        placeholder="COUPON"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyCoupon}
+                        disabled={applyingCoupon}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Tag className="h-3.5 w-3.5" />
+                        <span>{applyingCoupon ? "..." : "Apply"}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {couponStatus && (
+                  <p
+                    className={`text-xs font-semibold ${
+                      couponStatus.valid ? "text-emerald-700" : "text-slate-600"
+                    }`}
+                  >
+                    {couponStatus.message}
+                  </p>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Delivery Address *
+                  </label>
+                  <textarea
+                    rows="2"
+                    required
+                    value={orderForm.deliveryAddress}
+                    onChange={(e) =>
+                      setOrderForm({
+                        ...orderForm,
+                        deliveryAddress: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                    placeholder="Enter complete delivery address"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700">
+                    Additional Requirements (if any)
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={orderForm.additionalRequirements}
+                    onChange={(e) =>
+                      setOrderForm({
+                        ...orderForm,
+                        additionalRequirements: e.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                    placeholder="Screen size, mounting bracket, delivery notes..."
+                  />
+                </div>
+
+                {orderError && (
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                    {orderError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submittingOrder}
+                  className="w-full rounded-lg bg-blue-600 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {submittingOrder ? "Submitting..." : "Submit Order"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
