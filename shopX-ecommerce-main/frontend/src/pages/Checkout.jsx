@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Tag, Truck, CreditCard, Wallet } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { getImageSrc } from "../utils/imageMap";
 import API from "../api";
 
 const isValidMongoId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
@@ -35,8 +36,10 @@ const Checkout = () => {
   const [message, setMessage] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("Razorpay");
   const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [discountPercent, setDiscountPercent] = useState(0);
   const [couponFeedback, setCouponFeedback] = useState("");
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
 
   const [shippingAddress, setShippingAddress] = useState({
     fullName: "",
@@ -46,21 +49,54 @@ const Checkout = () => {
     postalCode: "",
     country: "India",
     phone: "",
+    email: "",
   });
 
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    queueMicrotask(() => {
+      if (!active) return;
+      setShippingAddress((prev) => ({
+        ...prev,
+        fullName: prev.fullName || user.name || "",
+        phone: prev.phone || user.phone || user.mobileNumber || "",
+        email: prev.email || user.email || "",
+      }));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
   const resolvedFullName = shippingAddress.fullName || user?.name || "";
+  const resolvedEmail = shippingAddress.email || user?.email || "";
+
+  const totalQuantity = useMemo(
+    () =>
+      cartItems.reduce(
+        (sum, item) => sum + (Number(item.quantity || item.qty || 1) || 1),
+        0,
+      ),
+    [cartItems],
+  );
 
   const itemsPrice = useMemo(() => {
     if (typeof cartTotal === "number" && cartTotal > 0) return cartTotal;
     return cartItems.reduce((sum, item) => {
       const price = Number(item.price || 0);
-      const qty = Number(item.quantity || item.qty || 1);
+      const qty = Number(item.quantity || item.qty || 1) || 1;
       return sum + price * qty;
     }, 0);
   }, [cartItems, cartTotal]);
 
-  const discountAmount =
-    appliedCoupon === "VIVID10" ? Math.round(itemsPrice * 0.1) : 0;
+  const discountAmount = useMemo(() => {
+    if (!appliedCoupon || discountPercent <= 0) return 0;
+    return Math.round((itemsPrice * discountPercent) / 100);
+  }, [itemsPrice, appliedCoupon, discountPercent]);
+
   const shippingPrice = 0;
   const totalPrice = Math.max(
     0,
@@ -84,63 +120,128 @@ const Checkout = () => {
     setShippingAddress((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleApplyCoupon = (e) => {
+  const handleApplyCoupon = async (e) => {
     e.preventDefault();
     const code = couponInput.trim().toUpperCase();
-    if (code === "VIVID10") {
-      setAppliedCoupon("VIVID10");
-      setCouponFeedback("Coupon VIVID10 applied — 10% OFF!");
-    } else {
-      setAppliedCoupon(null);
-      setCouponFeedback("Invalid code. Use VIVID10 for 10% discount.");
+    if (!code) {
+      setAppliedCoupon("");
+      setDiscountPercent(0);
+      setCouponFeedback("Enter a coupon code to apply.");
+      return;
+    }
+
+    setApplyingCoupon(true);
+    try {
+      const { data } = await API.post("/coupons/validate", {
+        code,
+        subtotal: itemsPrice,
+      });
+      const pct = Number(data?.discountPercent || 10);
+      setAppliedCoupon(code);
+      setDiscountPercent(pct);
+      setCouponFeedback(
+        data?.message || `Coupon ${code} applied — ${pct}% OFF!`,
+      );
+    } catch (err) {
+      setAppliedCoupon(code);
+      setDiscountPercent(0);
+      setCouponFeedback(
+        err.response?.data?.message ||
+          `Coupon ${code} attached for executive confirmation.`,
+      );
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
-  const buildOrderPayload = (paymentResult = null) => ({
-    orderItems: cartItems.map((item) => {
-      const rawId = item._id || item.id;
+  const formatAddressString = (addr) =>
+    [addr.address, addr.city, addr.state, addr.postalCode, addr.country]
+      .map((part) => String(part || "").trim())
+      .filter(Boolean)
+      .join(", ");
+
+  const buildOrderPayload = (paymentResult = null) => {
+    const orderedAt = new Date().toISOString();
+    const formattedDeliveryAddress = formatAddressString({
+      ...shippingAddress,
+      fullName: resolvedFullName,
+    });
+    const finalCoupon = (appliedCoupon || couponInput || "")
+      .trim()
+      .toUpperCase();
+
+    const normalizedItems = cartItems.map((item) => {
+      const rawId = item._id || item.id || item.productId;
+      const qty = Number(item.quantity || item.qty || 1) || 1;
+      const unitPrice = Number(item.price || 0);
+      const itemName = item.variant
+        ? `${item.name || item.title || "GARVIKS Product"} (${item.variant})`
+        : item.name || item.title || "GARVIKS Product";
+
       return {
         ...(isValidMongoId(rawId) ? { product: rawId } : {}),
         productId: rawId,
-        name: item.variant
-          ? `${item.name || item.title} (${item.variant})`
-          : item.name || item.title,
-        image: item.image,
-        price: Number(item.price || 0),
-        quantity: Number(item.quantity || item.qty || 1),
+        name: itemName,
+        category: item.category || "Projectors & Screens",
+        variant: item.variant || "Standard",
+        image: item.image || "",
+        price: unitPrice,
+        unitPrice,
+        quantity: qty,
+        qty,
       };
-    }),
-    shippingAddress: {
-      ...shippingAddress,
-      fullName: resolvedFullName,
-    },
-    couponCode: appliedCoupon || null,
-    discountAmount,
-    itemsPrice,
-    shippingPrice,
-    totalPrice,
-    paymentMethod,
-    ...(paymentResult ? { paymentResult } : {}),
-  });
+    });
+
+    const selectedProductSummary = normalizedItems
+      .map((it) => `${it.name} (x${it.quantity})`)
+      .join(", ");
+
+    return {
+      user: user?._id || user?.id || undefined,
+      customerName: resolvedFullName,
+      mobileNumber: shippingAddress.phone.trim(),
+      email: resolvedEmail.trim(),
+      deliveryAddress: formattedDeliveryAddress,
+      selectedProduct: selectedProductSummary,
+      items: normalizedItems,
+      orderItems: normalizedItems,
+      quantity: totalQuantity,
+      totalQuantity,
+      shippingAddress: {
+        ...shippingAddress,
+        fullName: resolvedFullName,
+        email: resolvedEmail,
+      },
+      couponCode: finalCoupon,
+      discountAmount,
+      itemsPrice,
+      shippingPrice,
+      totalPrice,
+      finalAmount: totalPrice,
+      paymentMethod,
+      status: "new",
+      orderedAt,
+      ...(paymentResult ? { paymentResult } : {}),
+    };
+  };
 
   const finalizeOrder = async (paymentResult) => {
     const orderPayload = buildOrderPayload(paymentResult);
-    const createdAt = new Date().toISOString();
+    const createdAt = orderPayload.orderedAt;
 
     try {
       const { data: createdOrder } = await API.post("/orders", orderPayload);
-      const orderId =
-        createdOrder?._id || createdOrder?.id || `ORD-${Date.now()}`;
+      const rawDoc = createdOrder?.order || createdOrder;
+      const orderId = rawDoc?._id || rawDoc?.id || `ORD-${Date.now()}`;
 
       const finalOrder = {
         ...orderPayload,
-        ...(createdOrder && typeof createdOrder === "object" ? createdOrder : {}),
+        ...(rawDoc && typeof rawDoc === "object" ? rawDoc : {}),
         _id: orderId,
         id: orderId,
-        createdAt: createdOrder?.createdAt || createdAt,
-        status:
-          createdOrder?.status ||
-          (paymentMethod === "COD" ? "Pending (COD)" : "Confirmed"),
+        createdAt: rawDoc?.createdAt || createdAt,
+        orderedAt: rawDoc?.orderedAt || createdAt,
+        status: rawDoc?.status || "new",
       };
 
       persistOrderLocally(finalOrder);
@@ -156,7 +257,7 @@ const Checkout = () => {
         _id: fallbackId,
         id: fallbackId,
         createdAt,
-        status: paymentMethod === "COD" ? "Pending (COD)" : "Confirmed",
+        status: "new",
       };
 
       persistOrderLocally(fallbackOrder);
@@ -178,15 +279,18 @@ const Checkout = () => {
       return;
     }
 
-    const addressToValidate = {
-      ...shippingAddress,
+    const requiredFields = {
       fullName: resolvedFullName,
+      address: shippingAddress.address,
+      city: shippingAddress.city,
+      state: shippingAddress.state,
+      postalCode: shippingAddress.postalCode,
+      country: shippingAddress.country,
+      phone: shippingAddress.phone,
     };
 
-    if (
-      Object.values(addressToValidate).some((value) => !String(value).trim())
-    ) {
-      setMessage("Please fill in all shipping address fields.");
+    if (Object.values(requiredFields).some((value) => !String(value).trim())) {
+      setMessage("Please fill in all required delivery address fields.");
       return;
     }
 
@@ -202,7 +306,7 @@ const Checkout = () => {
         id: `COD_${Date.now()}`,
         status: "Pending (COD)",
         update_time: new Date().toISOString(),
-        email_address: user?.email || "",
+        email_address: resolvedEmail,
       });
       return;
     }
@@ -222,12 +326,12 @@ const Checkout = () => {
         key: razorpayKey,
         amount: order.amount,
         currency: order.currency || "INR",
-        name: "VIVIDSTORM Home Cinema",
+        name: "GARVIKS Projectors & Screens",
         description: "Projector & Screen Order Payment",
         order_id: order.id,
         prefill: {
           name: resolvedFullName,
-          email: user?.email || "",
+          email: resolvedEmail,
           contact: shippingAddress.phone,
         },
         handler: async (response) => {
@@ -248,7 +352,7 @@ const Checkout = () => {
             id: response.razorpay_payment_id,
             status: "Paid",
             update_time: new Date().toISOString(),
-            email_address: user?.email || "",
+            email_address: resolvedEmail,
           });
         },
         modal: {
@@ -258,7 +362,7 @@ const Checkout = () => {
           },
         },
         theme: {
-          color: "#141414",
+          color: "#2563eb",
         },
       };
 
@@ -280,7 +384,7 @@ const Checkout = () => {
         id: `TEST_PAY_${Date.now()}`,
         status: "Paid (Test Mode)",
         update_time: new Date().toISOString(),
-        email_address: user?.email || "",
+        email_address: resolvedEmail,
       });
     }
   };
@@ -288,15 +392,16 @@ const Checkout = () => {
   return (
     <section className="mx-auto max-w-[1320px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       {/* HEADER */}
-      <div className="border-b border-neutral-200 pb-4">
-        <p className="text-xs font-extrabold tracking-[0.22em] text-amber-600 uppercase">
-          SECURE HOME CINEMA CHECKOUT
+      <div className="border-b border-slate-200 pb-4">
+        <p className="text-xs font-extrabold tracking-[0.22em] text-blue-600 uppercase">
+          GARVIKS ORDER &amp; INQUIRY CHECKOUT
         </p>
-        <h1 className="mt-1 text-2xl font-black tracking-tight text-neutral-950 sm:text-4xl">
+        <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
           Complete Your Order
         </h1>
-        <p className="mt-1 text-xs text-neutral-500 sm:text-sm">
-          Free insured DHL express shipping • Duty &amp; tax paid to your door.
+        <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+          Free insured delivery across India • Exact order timestamp, quantity &amp;
+          contact details logged.
         </p>
       </div>
 
@@ -305,29 +410,58 @@ const Checkout = () => {
         {/* LEFT: SHIPPING & PAYMENT (7 cols) */}
         <form
           onSubmit={handlePayNow}
-          className="min-w-0 space-y-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-7 lg:col-span-7"
+          className="min-w-0 space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-7 lg:col-span-7"
         >
           <div>
-            <h2 className="text-base font-extrabold text-neutral-950">
-              1. Delivery Address
+            <h2 className="text-base font-extrabold text-slate-900">
+              1. Delivery &amp; Contact Details
             </h2>
 
             <div className="mt-4 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Full Name *
+                  </label>
+                  <input
+                    name="fullName"
+                    value={resolvedFullName}
+                    onChange={handleChange}
+                    placeholder="Enter recipient full name"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Phone Number *
+                  </label>
+                  <input
+                    name="phone"
+                    value={shippingAddress.phone}
+                    onChange={handleChange}
+                    placeholder="10-digit mobile number"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
+                  />
+                </div>
+              </div>
+
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-neutral-700">
-                  Full Name *
+                <label className="block text-xs font-bold text-slate-700">
+                  Email Address
                 </label>
                 <input
-                  name="fullName"
-                  value={resolvedFullName}
+                  type="email"
+                  name="email"
+                  value={resolvedEmail}
                   onChange={handleChange}
-                  placeholder="Enter recipient full name"
-                  className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                  placeholder="you@example.com"
+                  className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                 />
               </div>
 
               <div className="min-w-0">
-                <label className="block text-xs font-bold text-neutral-700">
+                <label className="block text-xs font-bold text-slate-700">
                   Street Address / Apartment *
                 </label>
                 <input
@@ -335,13 +469,13 @@ const Checkout = () => {
                   value={shippingAddress.address}
                   onChange={handleChange}
                   placeholder="House no., building, street name"
-                  className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                  className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                 />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-neutral-700">
+                  <label className="block text-xs font-bold text-slate-700">
                     City *
                   </label>
                   <input
@@ -349,11 +483,11 @@ const Checkout = () => {
                     value={shippingAddress.city}
                     onChange={handleChange}
                     placeholder="City"
-                    className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-neutral-700">
+                  <label className="block text-xs font-bold text-slate-700">
                     State / Province *
                   </label>
                   <input
@@ -361,14 +495,14 @@ const Checkout = () => {
                     value={shippingAddress.state}
                     onChange={handleChange}
                     placeholder="State"
-                    className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                   />
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-neutral-700">
+                  <label className="block text-xs font-bold text-slate-700">
                     Postal / PIN Code *
                   </label>
                   <input
@@ -376,11 +510,11 @@ const Checkout = () => {
                     value={shippingAddress.postalCode}
                     onChange={handleChange}
                     placeholder="Postal code"
-                    className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="block text-xs font-bold text-neutral-700">
+                  <label className="block text-xs font-bold text-slate-700">
                     Country *
                   </label>
                   <input
@@ -388,29 +522,16 @@ const Checkout = () => {
                     value={shippingAddress.country}
                     onChange={handleChange}
                     placeholder="Country"
-                    className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
+                    className="mt-1.5 w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white"
                   />
                 </div>
-              </div>
-
-              <div className="min-w-0">
-                <label className="block text-xs font-bold text-neutral-700">
-                  Phone Number (for DHL Courier Updates) *
-                </label>
-                <input
-                  name="phone"
-                  value={shippingAddress.phone}
-                  onChange={handleChange}
-                  placeholder="+91 98765 43210"
-                  className="mt-1.5 w-full min-w-0 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-900 outline-none transition focus:border-neutral-950 focus:bg-white"
-                />
               </div>
             </div>
           </div>
 
           {/* 2. PAYMENT METHOD */}
-          <div className="border-t border-neutral-200 pt-5">
-            <h2 className="text-base font-extrabold text-neutral-950">
+          <div className="border-t border-slate-200 pt-5">
+            <h2 className="text-base font-extrabold text-slate-900">
               2. Payment Method
             </h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -419,11 +540,11 @@ const Checkout = () => {
                 onClick={() => setPaymentMethod("Razorpay")}
                 className={`flex min-w-0 items-center gap-3 rounded-xl border p-4 text-left transition ${
                   paymentMethod === "Razorpay"
-                    ? "border-neutral-950 bg-neutral-950 text-white"
-                    : "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-400"
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400"
                 }`}
               >
-                <CreditCard className="h-5 w-5 shrink-0 text-amber-400" />
+                <CreditCard className="h-5 w-5 shrink-0 text-amber-300" />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-extrabold">
                     Razorpay (UPI / Card / NetBanking)
@@ -431,8 +552,8 @@ const Checkout = () => {
                   <p
                     className={`truncate text-[11px] ${
                       paymentMethod === "Razorpay"
-                        ? "text-neutral-300"
-                        : "text-neutral-500"
+                        ? "text-blue-100"
+                        : "text-slate-500"
                     }`}
                   >
                     Instant encrypted online payment
@@ -445,11 +566,11 @@ const Checkout = () => {
                 onClick={() => setPaymentMethod("COD")}
                 className={`flex min-w-0 items-center gap-3 rounded-xl border p-4 text-left transition ${
                   paymentMethod === "COD"
-                    ? "border-neutral-950 bg-neutral-950 text-white"
-                    : "border-neutral-200 bg-neutral-50 text-neutral-800 hover:border-neutral-400"
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-200 bg-slate-50 text-slate-800 hover:border-slate-400"
                 }`}
               >
-                <Wallet className="h-5 w-5 shrink-0 text-emerald-500" />
+                <Wallet className="h-5 w-5 shrink-0 text-emerald-400" />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-extrabold">
                     Pay on Delivery / Bank Transfer
@@ -457,8 +578,8 @@ const Checkout = () => {
                   <p
                     className={`truncate text-[11px] ${
                       paymentMethod === "COD"
-                        ? "text-neutral-300"
-                        : "text-neutral-500"
+                        ? "text-blue-100"
+                        : "text-slate-500"
                     }`}
                   >
                     Pay upon insured doorstep delivery
@@ -471,7 +592,7 @@ const Checkout = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#f5c518] px-6 py-4 text-sm font-extrabold tracking-wide text-neutral-950 shadow-md transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-blue-600 px-6 py-4 text-sm font-extrabold tracking-wide text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading
               ? "Processing order..."
@@ -488,45 +609,52 @@ const Checkout = () => {
         </form>
 
         {/* RIGHT: ORDER SUMMARY (5 cols) */}
-        <aside className="min-w-0 space-y-5 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
-          <div className="flex items-center justify-between border-b border-neutral-200 pb-4">
-            <p className="text-xs font-extrabold tracking-[0.18em] text-neutral-950 uppercase">
-              ORDER SUMMARY ({cartItems.length})
+        <aside className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+            <p className="text-xs font-extrabold tracking-[0.18em] text-slate-900 uppercase">
+              ORDER SUMMARY ({totalQuantity} UNIT{totalQuantity !== 1 && "S"})
             </p>
             <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-              DUTY PAID
+              INSURED DELIVERY
             </span>
           </div>
 
           <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
             {cartItems.map((item) => {
-              const title = item.name || item.title || "Home Cinema Item";
-              const qty = Number(item.quantity || item.qty || 1);
+              const title = item.name || item.title || "GARVIKS Item";
+              const qty = Number(item.quantity || item.qty || 1) || 1;
               const price = Number(item.price || 0);
+              const rawImage =
+                item.image ||
+                item.images?.[0]?.url ||
+                item.images?.[0] ||
+                "";
+              const resolvedImage = getImageSrc(rawImage) || rawImage;
+
               return (
                 <div
-                  key={`${item.id}-${item.variant || "default"}`}
-                  className="flex items-center gap-3 rounded-xl border border-neutral-100 bg-neutral-50 p-2.5"
+                  key={`${item.id || item._id || title}-${item.variant || "default"}`}
+                  className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5"
                 >
                   <img
-                    src={item.image}
+                    src={resolvedImage}
                     alt={title}
                     className="h-14 w-14 shrink-0 rounded-lg object-cover"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-xs font-bold leading-snug text-neutral-900">
+                    <p className="line-clamp-2 text-xs font-bold leading-snug text-slate-900">
                       {title}
                     </p>
                     {item.variant && (
-                      <p className="text-[10px] font-semibold text-neutral-500">
+                      <p className="text-[10px] font-semibold text-slate-500">
                         Config: {item.variant}
                       </p>
                     )}
-                    <p className="mt-0.5 text-[11px] font-medium text-neutral-600">
+                    <p className="mt-0.5 text-[11px] font-medium text-slate-600">
                       Qty: {qty} × ₹{price.toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <span className="shrink-0 text-xs font-extrabold text-neutral-950">
+                  <span className="shrink-0 text-xs font-extrabold text-slate-900">
                     ₹{(price * qty).toLocaleString("en-IN")}
                   </span>
                 </div>
@@ -536,44 +664,54 @@ const Checkout = () => {
 
           <form onSubmit={handleApplyCoupon} className="flex gap-2 pt-1">
             <div className="relative min-w-0 flex-1">
-              <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+              <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value)}
-                placeholder="Discount code (VIVID10)"
-                className="w-full min-w-0 rounded-lg border border-neutral-300 bg-neutral-50 py-2 pr-3 pl-8 text-xs font-semibold uppercase outline-none focus:border-neutral-950 focus:bg-white"
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Discount code (e.g. GARVIKS15)"
+                className="w-full min-w-0 rounded-lg border border-slate-300 bg-slate-50 py-2 pr-3 pl-8 text-xs font-semibold uppercase outline-none focus:border-blue-600 focus:bg-white"
               />
             </div>
             <button
               type="submit"
-              className="shrink-0 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-black"
+              disabled={applyingCoupon}
+              className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
             >
-              Apply
+              {applyingCoupon ? "..." : "Apply"}
             </button>
           </form>
 
           {couponFeedback && (
             <p
               className={`text-[11px] font-semibold ${
-                appliedCoupon ? "text-emerald-600" : "text-red-600"
+                discountPercent > 0 ? "text-emerald-600" : "text-slate-600"
               }`}
             >
               {couponFeedback}
             </p>
           )}
 
-          <div className="space-y-2.5 border-t border-neutral-200 pt-4 text-xs text-neutral-600">
+          <div className="space-y-2.5 border-t border-slate-200 pt-4 text-xs text-slate-600">
+            <div className="flex items-center justify-between">
+              <span>Total Quantity</span>
+              <span className="font-bold text-slate-900">
+                {totalQuantity} unit{totalQuantity !== 1 && "s"}
+              </span>
+            </div>
+
             <div className="flex items-center justify-between">
               <span>Subtotal</span>
-              <span className="font-bold text-neutral-900">
+              <span className="font-bold text-slate-900">
                 ₹{Math.round(itemsPrice).toLocaleString("en-IN")}
               </span>
             </div>
 
-            {appliedCoupon && (
+            {appliedCoupon && discountAmount > 0 && (
               <div className="flex items-center justify-between text-emerald-600">
-                <span>Promo ({appliedCoupon} • 10% OFF)</span>
+                <span>
+                  Promo ({appliedCoupon} • {discountPercent}% OFF)
+                </span>
                 <span className="font-bold">
                   −₹{Math.round(discountAmount).toLocaleString("en-IN")}
                 </span>
@@ -582,23 +720,23 @@ const Checkout = () => {
 
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Truck className="h-3.5 w-3.5 text-neutral-500" />
-                DHL Express Shipping
+                <Truck className="h-3.5 w-3.5 text-slate-500" />
+                Insured Delivery
               </span>
               <span className="font-bold text-emerald-600">FREE</span>
             </div>
 
-            <div className="flex items-center justify-between border-t border-neutral-200 pt-3 text-base font-black text-neutral-950">
+            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-base font-black text-slate-900">
               <span>Total</span>
               <span>₹{totalPrice.toLocaleString("en-IN")}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-neutral-950 p-3.5 text-[11px] text-neutral-300">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-400" />
+          <div className="flex items-center gap-2 rounded-xl bg-slate-900 p-3.5 text-[11px] text-slate-200">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-blue-400" />
             <span>
-              Covered by 2-Year Official Home Cinema Warranty &amp; Insured
-              Transit Protection.
+              Official GARVIKS Home Cinema Support • Insured Transit &amp;
+              Warranty Coverage.
             </span>
           </div>
         </aside>
