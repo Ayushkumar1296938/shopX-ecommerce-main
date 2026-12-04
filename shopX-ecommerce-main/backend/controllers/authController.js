@@ -1,17 +1,19 @@
-import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-
 import User from "../models/User.js";
+
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) {
+    return secret;
+  }
+  return "garviks_fallback_jwt_secret_change_in_render";
+};
 
 // GENERATE JWT TOKEN
 const generateToken = (id) => {
-  return jwt.sign(
-    { id },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: "30d",
-    }
-  );
+  return jwt.sign({ id }, getJwtSecret(), {
+    expiresIn: "30d",
+  });
 };
 
 // REGISTER USER
@@ -19,7 +21,11 @@ const registerUser = async (req, res) => {
   try {
     console.log("Register request:", req.body);
 
-    const { name, email, password } = req.body;
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "")
+      .trim()
+      .toLowerCase();
+    const password = String(req.body?.password || "");
 
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -71,7 +77,10 @@ const loginUser = async (req, res) => {
   try {
     console.log("Login request:", req.body);
 
-    const { email, password } = req.body;
+    const email = String(req.body?.email || "")
+      .trim()
+      .toLowerCase();
+    const password = String(req.body?.password || "");
 
     if (!email || !password) {
       return res.status(400).json({
@@ -150,10 +159,13 @@ const updateUserProfile = async (req, res) => {
       });
     }
 
-    user.name = req.body.name || user.name;
-    user.email = req.body.email || user.email;
-
-    if (req.body.password) {
+    if (req.body?.name) {
+      user.name = String(req.body.name).trim();
+    }
+    if (req.body?.email) {
+      user.email = String(req.body.email).trim().toLowerCase();
+    }
+    if (req.body?.password) {
       user.password = req.body.password;
     }
 
