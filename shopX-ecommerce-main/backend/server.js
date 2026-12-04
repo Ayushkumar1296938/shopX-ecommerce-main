@@ -12,12 +12,12 @@ import orderRoutes from "./routes/orderRoutes.js";
 
 dotenv.config();
 
-await connectDB();
-
 const app = express();
 
 const allowedOrigins = [
   "http://localhost:5173",
+  "http://localhost:3000",
+  "https://shop-x-ecommerce-main.vercel.app",
   "https://shop-x-ecommerce-main-6qmg.vercel.app",
   "https://shop-x-ecommerce-chi.vercel.app",
   "https://shop-x-ecommerce-2coxc171n-pradeevermas-projects.vercel.app",
@@ -30,17 +30,23 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Postman ya direct browser requests ke liye
+      // Postman, curl, ya server-to-server requests ke liye
       if (!origin) return callback(null, true);
 
       const normalizedOrigin = origin.replace(/\/$/, "");
-      if (allowedOrigins.includes(normalizedOrigin)) {
+      const isVercelPreview = /^https:\/\/shop-x-ecommerce[a-z0-9-]*\.vercel\.app$/i.test(
+        normalizedOrigin,
+      );
+
+      if (allowedOrigins.includes(normalizedOrigin) || isVercelPreview) {
         return callback(null, true);
       }
 
       return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
     exposedHeaders: ["Server-Timing"],
     maxAge: 86400,
   }),
@@ -61,6 +67,16 @@ app.use("/api/cart", cartRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+  } catch (err) {
+    console.error("MongoDB initial connection error:", err.message);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+};
+
+startServer();
