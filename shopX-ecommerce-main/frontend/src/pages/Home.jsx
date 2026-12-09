@@ -5,10 +5,7 @@ import {
   ShieldCheck,
   Tag,
   MessageCircle,
-  ChevronLeft,
-  ChevronRight,
   Star,
-  Check,
   Heart,
   Eye,
   X,
@@ -18,7 +15,7 @@ import {
   ExternalLink,
   ClipboardCheck,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import PromoCards from "../components/PromoCards";
 import ProductSection from "../components/ProductSection";
 import { useCart } from "../context/CartContext";
@@ -36,45 +33,6 @@ const GARVIKS_INFO = {
   amazonUrl:
     "https://www.amazon.in/GARVIKS-Universal-Projector-Projection-100/dp/B0H9YZHJQX/ref=sr_1_15?dib=eyJ2IjoiMSJ9.6QHJdiDmCoqqzxYSS7HtymJtke4JXLkTqcEz7jjBQY_1bxld12oHKeaE2LOYi2DG6upT97fJXM6Nt8Mh0QhkcHv8LHzTydJiTNArmw0aegIhNtgimBZ9JBjvxUgZDFrn2d8zNe04R9jiK8WwQ8s95i1kLo-UQltwAwXTNF1Aom947BolcpDAA8U4MunQkZzl7_dfD30Be5hzixPMdSxybQa4BJccGrRuCaX4D3eCdmY.PYBIj8mVsfbFKnXPCVikB9TklYrXz0JZ18c8phsxxE0&dib_tag=se&keywords=GARVIKS&qid=1796105997&sr=8-15",
 };
-
-const HERO_SLIDES = [
-  {
-    id: 1,
-    eyebrow: "GARVIKS PROJECTION SYSTEMS",
-    title: "Sharp Projection,\nCrisp Screen Clarity.",
-    subtitle:
-      "Explore high-brightness home, office, and classroom projectors paired with precision projection screens in multiple sizes.",
-    primaryCta: "Explore Projectors",
-    secondaryCta: "View Projection Screens",
-    targetCategory: "Projectors",
-    image:
-      "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1920&q=85",
-  },
-  {
-    id: 2,
-    eyebrow: "MULTI-SIZE PROJECTION SCREENS",
-    title: "Matte White & High-Gain\nScreens For Every Space.",
-    subtitle:
-      "Choose from portable tripod, wall-mounted, and motorized projection screens engineered for vivid contrast and wide viewing angles.",
-    primaryCta: "Shop Projector Screens",
-    secondaryCta: "Browse All Models",
-    targetCategory: "Projector Screens",
-    image:
-      "https://images.unsplash.com/photo-1593784991095-a205069470b6?auto=format&fit=crop&w=1920&q=85",
-  },
-  {
-    id: 3,
-    eyebrow: "DIRECT ORDER & BULK QUOTES",
-    title: "Simple Ordering With\nDedicated Support.",
-    subtitle:
-      "Select your projector or screen size, apply an eligible coupon code, and submit your order request directly to our team.",
-    primaryCta: "Place Order Inquiry",
-    secondaryCta: "View Catalog",
-    targetCategory: "All",
-    image:
-      "https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1920&q=85",
-  },
-];
 
 const TRUST_FEATURES = [
   {
@@ -100,7 +58,6 @@ const TRUST_FEATURES = [
 ];
 
 const Home = () => {
-  const navigate = useNavigate();
   const cartContext = useCart();
   const { wishlist = [], toggleWishlist } = cartContext || {};
 
@@ -108,9 +65,6 @@ const Home = () => {
   const [products, setProducts] = useState(() => catalogProducts);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
 
   const [quickItem, setQuickItem] = useState(null);
   const [orderModalItem, setOrderModalItem] = useState(null);
@@ -252,14 +206,6 @@ const Home = () => {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    if (isPaused) return;
-    const slideTimer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 6000);
-    return () => clearInterval(slideTimer);
-  }, [isPaused]);
-
   const categories = useMemo(() => {
     const dynamic = products
       .map((product) => String(product.category || "").trim())
@@ -270,13 +216,14 @@ const Home = () => {
   const projectorsList = useMemo(
     () =>
       products
-        .filter((p) =>
-          String(p.category || "")
-            .toLowerCase()
-            .includes("projector") &&
-          !String(p.category || "")
-            .toLowerCase()
-            .includes("screen"),
+        .filter(
+          (p) =>
+            String(p.category || "")
+              .toLowerCase()
+              .includes("projector") &&
+            !String(p.category || "")
+              .toLowerCase()
+              .includes("screen"),
         )
         .slice(0, 4),
     [products],
@@ -301,10 +248,8 @@ const Home = () => {
     productsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const currentSlide = HERO_SLIDES[activeSlide];
-
   return (
-    <div className="relative bg-white text-slate-900">
+    <div className="relative overflow-x-hidden bg-white text-slate-900">
       {/* TOP BUSINESS STRIP */}
       <div className="border-b border-slate-200 bg-slate-50">
         <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6 lg:px-8">
@@ -351,87 +296,54 @@ const Home = () => {
         )}
       </AnimatePresence>
 
-      {/* 1. HERO SLIDER */}
+      {/* 1. STATIC FULL-SCREEN HERO */}
       <section
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        className="group relative h-[480px] w-full overflow-hidden bg-slate-900 text-white sm:h-[540px]"
+        aria-label="GARVIKS Featured Hero Banner"
+        className="relative left-1/2 h-screen min-h-[600px] w-screen -translate-x-1/2 overflow-hidden bg-slate-950 text-white"
       >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentSlide.id}
-            initial={{ opacity: 0.35, scale: 1.0 }}
-            animate={{ opacity: 1, scale: 1.04 }}
-            exit={{ opacity: 0.25 }}
-            transition={{
-              opacity: { duration: 0.6, ease: "easeInOut" },
-              scale: { duration: 6, ease: "linear" },
-            }}
-            className="absolute inset-0"
-          >
-            <img
-              src={currentSlide.image}
-              alt={currentSlide.title}
-              className="h-full w-full object-cover object-center"
-            />
-          </motion.div>
-        </AnimatePresence>
+        <img
+          src="https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1920&q=85"
+          alt="GARVIKS Cinema Projector Casting Beam in Dark Room"
+          loading="eager"
+          fetchPriority="high"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
 
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/20" />
 
         <div className="relative z-10 mx-auto flex h-full max-w-[1380px] flex-col justify-center px-6 sm:px-10 lg:px-14">
           <div className="max-w-xl">
             <p className="text-xs font-bold tracking-[0.18em] text-blue-300 uppercase">
-              {currentSlide.eyebrow}
+              DIRECT ORDER &amp; BULK QUOTES
             </p>
-            <h1 className="mt-3 whitespace-pre-line text-4xl leading-[1.08] font-extrabold tracking-tight text-white sm:text-5xl">
-              {currentSlide.title}
+            <h1 className="mt-3 text-4xl leading-[1.08] font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
+              Simple Ordering With
+              <br />
+              Dedicated Support.
             </h1>
-            <p className="mt-4 text-sm leading-relaxed text-slate-200">
-              {currentSlide.subtitle}
+            <p className="mt-4 text-sm leading-relaxed text-slate-200 sm:text-base">
+              Select your projector or screen size, apply an eligible coupon
+              code, and submit your order request directly to our team.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => scrollToProducts(currentSlide.targetCategory)}
-                className="rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow transition hover:bg-blue-700 sm:text-sm"
+                onClick={() => openOrderModal()}
+                className="rounded-lg bg-blue-600 px-6 py-3 text-xs font-bold text-white shadow-lg transition hover:bg-blue-700 sm:text-sm"
               >
-                {currentSlide.primaryCta}
+                Place Order Inquiry
               </button>
               <button
                 type="button"
-                onClick={() => openOrderModal()}
-                className="rounded-lg border border-white/40 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20 sm:text-sm"
+                onClick={() => scrollToProducts("All")}
+                className="rounded-lg border border-white/40 bg-white/10 px-6 py-3 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20 sm:text-sm"
               >
-                Place Order Inquiry
+                View Catalog
               </button>
             </div>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() =>
-            setActiveSlide(
-              (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length,
-            )
-          }
-          aria-label="Previous slide"
-          className="absolute top-1/2 left-3 z-20 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/60 p-2 text-white opacity-0 transition group-hover:opacity-100 hover:bg-slate-950/85"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)
-          }
-          aria-label="Next slide"
-          className="absolute top-1/2 right-4 z-20 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/60 p-2 text-white opacity-0 transition group-hover:opacity-100 hover:bg-slate-950/85"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
       </section>
 
       {/* 2. TRUST BAR */}
@@ -844,25 +756,24 @@ const Home = () => {
                     setQuickItem(null);
                     openOrderModal(target);
                   }}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 text-xs font-bold text-white hover:bg-blue-700"
+                  className="flex flex-1 items-center justify-center rounded-lg bg-blue-600 py-2.5 text-xs font-bold text-white hover:bg-blue-700"
                 >
-                  <Check className="h-4 w-4" />
-                  <span>Order This Product</span>
+                  Place Order Inquiry
                 </button>
-                <Link
-                  to={`/product/${quickItem._id || quickItem.id}`}
+                <button
+                  type="button"
                   onClick={() => setQuickItem(null)}
-                  className="flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
                 >
-                  Full Details
-                </Link>
+                  Close
+                </button>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ORDER PLACEMENT MODAL (NO ONLINE PAYMENT GATEWAY) */}
+      {/* ORDER INQUIRY MODAL */}
       <AnimatePresence>
         {orderModalItem && (
           <motion.div
@@ -870,7 +781,7 @@ const Home = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setOrderModalItem(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }}
@@ -882,10 +793,10 @@ const Home = () => {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-bold tracking-wider text-blue-700 uppercase">
-                    Order Request
+                    {GARVIKS_INFO.brand} Direct Order
                   </p>
                   <h3 className="mt-1 text-lg font-extrabold text-slate-900">
-                    Place Your Order
+                    Submit Order Inquiry
                   </h3>
                 </div>
                 <button
@@ -898,40 +809,39 @@ const Home = () => {
               </div>
 
               {orderSubmitted ? (
-                <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
-                  <p className="text-sm font-bold text-emerald-900">
-                    Thank you for your order! Our executive will get back to you
-                    soon.
+                <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+                  <p className="font-bold">
+                    Order inquiry received for {orderForm.selectedProduct}.
+                  </p>
+                  <p className="mt-1">
+                    Our team ({GARVIKS_INFO.contactPerson} •{" "}
+                    {GARVIKS_INFO.phone}) will contact you shortly.
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setOrderSubmitted(false);
-                      setOrderModalItem(null);
-                    }}
-                    className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700"
+                    onClick={() => setOrderModalItem(null)}
+                    className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white hover:bg-emerald-800"
                   >
                     Done
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleOrderSubmit} className="mt-4 space-y-3.5">
+                <form onSubmit={handleOrderSubmit} className="mt-4 space-y-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700">
-                      Customer Name *
+                      Full Name *
                     </label>
                     <input
                       type="text"
                       required
                       value={orderForm.customerName}
                       onChange={(e) =>
-                        setOrderForm({
-                          ...orderForm,
+                        setOrderForm((prev) => ({
+                          ...prev,
                           customerName: e.target.value,
-                        })
+                        }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                      placeholder="Enter full name"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                     />
                   </div>
 
@@ -945,28 +855,28 @@ const Home = () => {
                         required
                         value={orderForm.mobileNumber}
                         onChange={(e) =>
-                          setOrderForm({
-                            ...orderForm,
+                          setOrderForm((prev) => ({
+                            ...prev,
                             mobileNumber: e.target.value,
-                          })
+                          }))
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                        placeholder="10-digit mobile number"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700">
-                        Email Address *
+                        Email
                       </label>
                       <input
                         type="email"
-                        required
                         value={orderForm.email}
                         onChange={(e) =>
-                          setOrderForm({ ...orderForm, email: e.target.value })
+                          setOrderForm((prev) => ({
+                            ...prev,
+                            email: e.target.value,
+                          }))
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                        placeholder="you@example.com"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                       />
                     </div>
                   </div>
@@ -975,61 +885,52 @@ const Home = () => {
                     <label className="block text-xs font-bold text-slate-700">
                       Selected Product *
                     </label>
-                    <select
+                    <input
+                      type="text"
+                      required
                       value={orderForm.selectedProduct}
                       onChange={(e) =>
-                        setOrderForm({
-                          ...orderForm,
+                        setOrderForm((prev) => ({
+                          ...prev,
                           selectedProduct: e.target.value,
-                        })
+                        }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                    >
-                      {products.map((p) => {
-                        const label = p.name || p.title;
-                        return (
-                          <option key={p._id || p.id || label} value={label}>
-                            {label}
-                          </option>
-                        );
-                      })}
-                    </select>
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-bold text-slate-700">
-                        Quantity *
+                        Quantity
                       </label>
                       <input
                         type="number"
                         min="1"
-                        required
                         value={orderForm.quantity}
                         onChange={(e) =>
-                          setOrderForm({
-                            ...orderForm,
+                          setOrderForm((prev) => ({
+                            ...prev,
                             quantity: e.target.value,
-                          })
+                          }))
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700">
-                        Coupon Code (Optional)
+                        Coupon Code
                       </label>
                       <input
                         type="text"
                         value={orderForm.couponCode}
                         onChange={(e) =>
-                          setOrderForm({
-                            ...orderForm,
-                            couponCode: e.target.value.toUpperCase(),
-                          })
+                          setOrderForm((prev) => ({
+                            ...prev,
+                            couponCode: e.target.value,
+                          }))
                         }
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 uppercase"
-                        placeholder="e.g. GARVIKS10"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                       />
                     </div>
                   </div>
@@ -1039,17 +940,16 @@ const Home = () => {
                       Delivery Address *
                     </label>
                     <textarea
-                      rows="2"
+                      rows={2}
                       required
                       value={orderForm.deliveryAddress}
                       onChange={(e) =>
-                        setOrderForm({
-                          ...orderForm,
+                        setOrderForm((prev) => ({
+                          ...prev,
                           deliveryAddress: e.target.value,
-                        })
+                        }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                      placeholder="House/street, city, state, PIN code"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                     />
                   </div>
 
@@ -1058,26 +958,34 @@ const Home = () => {
                       Additional Requirements
                     </label>
                     <textarea
-                      rows="2"
+                      rows={2}
                       value={orderForm.additionalRequirements}
                       onChange={(e) =>
-                        setOrderForm({
-                          ...orderForm,
+                        setOrderForm((prev) => ({
+                          ...prev,
                           additionalRequirements: e.target.value,
-                        })
+                        }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                      placeholder="Screen size, mounting preference, GST invoice, etc."
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-600 focus:outline-hidden"
                     />
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={submittingOrder}
-                    className="w-full rounded-lg bg-blue-600 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
-                  >
-                    {submittingOrder ? "Submitting..." : "Submit Order"}
-                  </button>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setOrderModalItem(null)}
+                      className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submittingOrder}
+                      className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {submittingOrder ? "Submitting..." : "Submit Inquiry"}
+                    </button>
+                  </div>
                 </form>
               )}
             </motion.div>
