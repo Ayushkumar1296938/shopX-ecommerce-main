@@ -4,7 +4,7 @@ import { AuthProvider } from "./context/AuthContext";
 import CartDrawer from "./components/CartDrawer";
 import ScrollToTop from "./components/ScrollToTop";
 import AppRoutes from "./routes/AppRoutes";
-
+import FloatingSocialBar from "./components/FloatingSocialBar";
 
 function App() {
   return (
@@ -15,6 +15,7 @@ function App() {
             <ScrollToTop />
             <CartDrawer />
             <AppRoutes />
+            <FloatingSocialBar />
           </BrowserRouter>
         </CartProvider>
       </AuthProvider>
